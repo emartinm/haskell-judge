@@ -1,5 +1,5 @@
 anyio==4.16.0
-asgiref==3.13.0
+asgiref==3.14.0
 bandit==1.9.4
 certifi==2026.11.20
 coverage==7.18.0
@@ -13,7 +13,7 @@ idna==3.22
 lml==0.2.0
 lxml==6.2.1
 Markdown==3.11.4
-markdown-it-py==4.3.0
+markdown-it-py==4.4.0
 mdurl==0.1.2
 nh3==0.3.8
 psycopg==3.3.10
@@ -23,11 +23,11 @@ pyexcel-ezodf==0.3.4
 pyexcel-io==0.6.8
 pyexcel-ods3==0.6.1
 Pygments==2.21.0
-PyYAML==6.0.4
+PyYAML==6.0.5
 rich==15.0.0
-ruff==0.17.7
+ruff==0.17.8
 sentry-sdk==3.1.0
 sqlparse==0.6.1
 stevedore==5.10.0
 typing_extensions==4.16.0
-urllib3==2.8.0
+urllib3==2.8.1
