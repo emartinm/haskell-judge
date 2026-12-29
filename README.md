@@ -43,7 +43,7 @@ lhaskell/judge/         la aplicación
   management/commands/export_collections.py   copia de seguridad de las colecciones
   management/commands/import_collections.py   restauración de esa copia
   tests/                pruebas (el ejecutor se simula)
-editor/                 fuente del editor CodeMirror 6 y script para generarlo
+editor/                 fuentes del editor CodeMirror 6 y de las bibliotecas de JS y CSS, y script para generarlas
 deploy/                 scripts y plantillas de despliegue (ver DEPLOYMENT.md)
 ```
 

@@ -21,7 +21,8 @@ updates:
       actions:
         patterns: ["*"]
 
-  # The Editor bundle workflow adds the rebuilt haskell-editor.min.js to the PR
+  # Editor, Chart.js, Bootstrap and Bootstrap Icons. The Editor bundle workflow adds the rebuilt
+  # static files to the PR
   - package-ecosystem: "npm"
     directory: "/editor"
     schedule:

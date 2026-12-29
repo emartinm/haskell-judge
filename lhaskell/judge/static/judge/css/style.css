@@ -129,3 +129,9 @@ table.ranking td {
     font-variant-numeric: tabular-nums;
     color: var(--bs-secondary-color);
 }
+
+/* Chart.js takes the size of the container */
+.chart-container {
+    position: relative;
+    height: 350px;
+}

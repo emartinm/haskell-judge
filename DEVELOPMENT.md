@@ -58,16 +58,22 @@ Lo mismo que comprueba la integración continua:
 Las pruebas simulan el ejecutor, así que no necesitan la imagen. La integración continua también
 comprueba que no faltan migraciones (`makemigrations --check`).
 
-## Editor
+## Editor y otras bibliotecas de JS y CSS
 
-El editor (CodeMirror 6) está precompilado en
-`lhaskell/judge/static/judge/js/haskell-editor.min.js`, generado a partir de `editor/`. Para
-actualizarlo (por ejemplo, tras cambiar versiones en `editor/package.json`):
+La aplicación no carga nada de CDN externas. Estos ficheros de `lhaskell/judge/static/judge/`
+están en el repositorio, generados a partir de `editor/`:
+
+- `js/haskell-editor.min.js`: el editor (CodeMirror 6).
+- `js/charts.min.js`: Chart.js y su complemento de zoom, para las estadísticas.
+- `vendor/`: Bootstrap y Bootstrap Icons, sin modificar.
+
+Para actualizarlos (por ejemplo, tras cambiar versiones en `editor/package.json`):
 
 ```sh
 editor/build.sh      # usa la imagen oficial de Node en Docker; no hace falta instalar Node
 ```
 
-En los PR de Dependabot no hace falta: la acción `Editor bundle` lo regenera y lo añade al propio
-PR. En el resto de PR y en `main` comprueba que el fichero coincide con `editor/` y falla si se
-ha olvidado regenerarlo.
+En los PR de Dependabot no hace falta: la acción `Editor bundle` los regenera y los añade al propio
+PR. En el resto de PR y en `main` comprueba que los ficheros coinciden con `editor/` y falla si se
+ha olvidado regenerarlos. Los tests no comprueban el aspecto: antes de fusionar un cambio de versión
+de Bootstrap o de Chart.js conviene mirar la web.

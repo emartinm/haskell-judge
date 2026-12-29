@@ -6,4 +6,5 @@ venv/
 htmlcov/
 lhaskell/allstaticfiles/
 editor/node_modules/
+editor/dist/
 .idea/

@@ -1,8 +1,11 @@
 import io
+import re
 
 import httpx
 import psycopg
+from django.conf import settings
 from django.contrib.auth.models import Group
+from django.contrib.staticfiles import finders
 from django.db import connection
 from django.urls import reverse
 from pyexcel_ods3 import get_data
@@ -283,3 +286,17 @@ class StatisticsTest(ViewsTestCase):
         self.assertIn((Verdict.AC, 1), response.context["verdict_counts"])
         self.executor.queue(httpx.ConnectError("down"))
         self.assertContains(self.client.get(reverse("judge:statistics")), "No disponible")
+
+
+class StaticFilesTest(ViewsTestCase):
+    def test_no_external_resources(self):
+        """The scripts, styles and images of the pages are static files of the application"""
+        self.client.force_login(self.teacher)
+        self.executor.queue(httpx.ConnectError("down"))
+        for url in (reverse("judge:statistics"), reverse("judge:problem", args=[self.problem_.pk])):
+            html = self.client.get(url).content.decode()
+            resources = re.findall(r'<(?:script|link|img)\b[^>]*?\b(?:src|href)="([^"]+)"', html)
+            self.assertGreater(len(resources), 5)
+            for resource in resources:
+                self.assertTrue(resource.startswith(settings.STATIC_URL), resource)
+                self.assertIsNotNone(finders.find(resource.removeprefix(settings.STATIC_URL)), resource)
