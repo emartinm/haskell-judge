@@ -5,7 +5,7 @@ users, problems or collections."""
 import statistics
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 
 from django.contrib.auth.models import Group
 from django.db.models import Count, Exists, Min, OuterRef, Q
@@ -122,40 +122,48 @@ def ranking(collection, group, start: date | None = None, end: date | None = Non
 # --- Statistics -----------------------------------------------------------------------
 
 
+def _student_submissions():
+    """Submissions of active students: those by staff or inactive users are ignored."""
+    return Submission.objects.filter(user__is_staff=False, user__is_active=True)
+
+
 def submissions_per_verdict() -> dict[str, int]:
-    counts = dict(Submission.objects.values_list("verdict").annotate(n=Count("pk")).order_by())
+    """Number of submissions of active students: {"all"|verdict: count}."""
+    counts = dict(_student_submissions().values_list("verdict").annotate(n=Count("pk")).order_by())
     return {"all": sum(counts.values()), **{v.value: counts.get(v.value, 0) for v in Verdict}}
 
 
-def submissions_per_day() -> dict[str, list]:
-    """Series for the chart: {"all"|verdict: [[timestamp_ms, count], ...]} with every day
-    that has submissions."""
+def submissions_per_day() -> list[dict]:
+    """Series for the chart, one per verdict: [{"name": verdict, "data": [[timestamp_ms, count], ...]}, ...].
+    All of them have the same days: from the first submission to the last one, including
+    the days without submissions. Only submissions of active students."""
     rows = (
-        Submission.objects.annotate(day=TruncDate("creation_date"))
+        _student_submissions()
+        .annotate(day=TruncDate("creation_date"))
         .values_list("day", "verdict")
         .annotate(n=Count("pk"))
         .order_by("day")
     )
-    per_day = defaultdict(lambda: defaultdict(int))
-    for day, verdict, n in rows:
-        per_day[day][verdict] += n
-        per_day[day]["all"] += n
-    series = {key: [] for key in ["all", *Verdict.values]}
-    for day in sorted(per_day):
-        timestamp = int(datetime.combine(day, time(), tzinfo=UTC).timestamp()) * 1000
-        for key, points in series.items():
-            points.append([timestamp, per_day[day][key]])
-    return series
+    counts = {(day, verdict): n for day, verdict, n in rows}
+    days = []
+    if counts:
+        first, last = min(day for day, _ in counts), max(day for day, _ in counts)
+        days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+    # The chart uses UTC
+    timestamps = [int(datetime.combine(day, time(), tzinfo=UTC).timestamp()) * 1000 for day in days]
+    return [
+        {"name": v, "data": [[t, counts.get((day, v), 0)] for day, t in zip(days, timestamps, strict=True)]}
+        for v in Verdict.values
+    ]
 
 
 def participation_per_group() -> list[dict]:
-    """Per group: students, students with submissions (and with an accepted one), total
+    """Per group (only active students): students, students with submissions (and with an accepted one), total
     submissions and submissions per participating student (mean, stdev, and min, quartiles, max)."""
-    groups = Group.objects.annotate(students=Count("user", filter=Q(user__is_staff=False), distinct=True)).order_by(
-        "name"
-    )
+    active_students = Q(user__is_staff=False, user__is_active=True)
+    groups = Group.objects.annotate(students=Count("user", filter=active_students, distinct=True)).order_by("name")
     rows = (
-        Submission.objects.filter(user__is_staff=False)
+        _student_submissions()
         .values_list("user__groups", "user_id")
         .annotate(n=Count("pk"), accepted=Count("pk", filter=Q(verdict=Verdict.AC)))
         .order_by()

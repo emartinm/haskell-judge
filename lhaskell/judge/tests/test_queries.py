@@ -74,14 +74,17 @@ class QueriesTest(JudgeTestCase):
 
     def test_statistics(self):
         self.submit(self.ana, self.p1, Verdict.WA, Verdict.AC)
-        self.submit(self.bea, self.p1, Verdict.WA, days_ago=1)
+        self.submit(self.bea, self.p1, Verdict.WA, days_ago=2)
         self.submit(self.teacher, self.p1, Verdict.AC)
         per_verdict = queries.submissions_per_verdict()
-        self.assertEqual((per_verdict["all"], per_verdict["AC"], per_verdict["WA"], per_verdict["MLE"]), (4, 2, 2, 0))
+        self.assertEqual((per_verdict["all"], per_verdict["AC"], per_verdict["WA"], per_verdict["MLE"]), (3, 1, 2, 0))
 
+        # One series per verdict, all of them with the same days (also those without submissions)
         per_day = queries.submissions_per_day()
-        self.assertEqual([n for _t, n in per_day["all"]], [1, 3])
-        self.assertEqual([n for _t, n in per_day["AC"]], [0, 2])
+        self.assertEqual([series["name"] for series in per_day], Verdict.values)
+        counts = {series["name"]: [n for _t, n in series["data"]] for series in per_day}
+        self.assertEqual((counts["AC"], counts["WA"], counts["IE"]), ([0, 0, 1], [1, 0, 1], [0, 0, 0]))
+        self.assertEqual(len({tuple(t for t, _n in series["data"]) for series in per_day}), 1)
 
         groups = {g["group"]: g for g in queries.participation_per_group()}
         self.assertEqual(
@@ -90,3 +93,16 @@ class QueriesTest(JudgeTestCase):
         )
         self.assertEqual(groups["B"]["distribution"], [])
         self.assertEqual(groups["A"]["distribution"], [1, 1.25, 1.5, 1.75, 2])
+
+    def test_statistics_ignore_staff_and_inactive_users(self):
+        self.submit(self.teacher, self.p1, Verdict.AC)
+        self.submit(self.bea, self.p1, Verdict.WA)
+        self.bea.is_active = False
+        self.bea.save()
+        self.assertEqual(queries.submissions_per_verdict(), {"all": 0, **dict.fromkeys(Verdict.values, 0)})
+        self.assertEqual(queries.submissions_per_day(), [{"name": v, "data": []} for v in Verdict.values])
+        groups = {g["group"]: g for g in queries.participation_per_group()}
+        self.assertEqual([groups["A"][k] for k in ("students", "participating", "total")], [2, 0, 0])
+
+    def test_submissions_per_day_empty(self):
+        self.assertEqual(queries.submissions_per_day(), [{"name": v, "data": []} for v in Verdict.values])
