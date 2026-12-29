@@ -20,7 +20,8 @@ source config.sh
 `config.sh` activa el entorno virtual, carga las variables de entorno y arranca, si no lo
 están, dos contenedores:
 
-- `hj-postgres`: PostgreSQL 16 en el puerto 9010 de localhost.
+- `hj-postgres`: PostgreSQL 16 en el puerto 9010 de localhost. Los datos se conservan en el
+  volumen `hj-postgres-data`.
 - `hj-executor`: el ejecutor, con los mismos permisos que en producción, escuchando en
   `/tmp/hj-executor/executor.sock` (solo si existe la imagen `haskell-test-executor`).
 

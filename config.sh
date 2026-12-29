@@ -23,10 +23,17 @@ fi
 . venv/bin/activate
 
 if ! docker ps --format '{{.Names}}' | grep -qx hj-postgres; then
-    docker rm -f hj-postgres >/dev/null 2>&1
     echo "Starting PostgreSQL on port ${PG_PORT}..."
-    docker run -d --name hj-postgres -e POSTGRES_PASSWORD="$PG_PASS" -p "127.0.0.1:${PG_PORT}:5432" postgres:16 >/dev/null
-    until docker exec hj-postgres pg_isready -q; do sleep 1; done
+    # A stopped container is started again, never removed. The data are in the volume hj-postgres-data, which
+    # keeps the password of its first start: with a new .env.dev, remove the container and the volume
+    if docker container inspect hj-postgres >/dev/null 2>&1; then
+        docker start hj-postgres >/dev/null || return 1
+    else
+        docker run -d --name hj-postgres -e POSTGRES_PASSWORD="$PG_PASS" -p "127.0.0.1:${PG_PORT}:5432" \
+            -v hj-postgres-data:/var/lib/postgresql/data postgres:16 >/dev/null || return 1
+    fi
+    # Through TCP: the temporary server of the first start only listens on the Unix socket
+    until docker exec hj-postgres pg_isready -q -h localhost; do sleep 1; done
 fi
 
 if ! docker ps --format '{{.Names}}' | grep -qx hj-executor; then
