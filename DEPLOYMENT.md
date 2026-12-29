@@ -91,6 +91,15 @@ sudo -u <usuario> <base>/app/deploy/manage.sh collectstatic --noinput
 sudo systemctl restart haskell-judge
 ```
 
+Los ficheros estáticos llevan en el nombre un código que depende de su contenido, y las versiones
+antiguas se quedan en `lhaskell/allstaticfiles/`: así las páginas que ya estaban abiertas siguen
+funcionando. Ocupan poco (unos 20 MB al año como mucho). Para borrarlas, después de actualizar y en
+un momento sin estudiantes, porque durante unos segundos las páginas se quedan sin estilos ni editor:
+
+```sh
+sudo -u <usuario> <base>/app/deploy/manage.sh collectstatic --noinput --clear
+```
+
 ## Copias de seguridad
 
 ### Copia completa

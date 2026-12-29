@@ -77,3 +77,7 @@ En los PR de Dependabot no hace falta: la acción `Editor bundle` los regenera y
 PR. En el resto de PR y en `main` comprueba que los ficheros coinciden con `editor/` y falla si se
 ha olvidado regenerarlos. Los tests no comprueban el aspecto: antes de fusionar un cambio de versión
 de Bootstrap o de Chart.js conviene mirar la web.
+
+En producción, `collectstatic` añade al nombre de cada fichero estático un código que depende de su
+contenido (`ManifestStaticFilesStorage`), para que los navegadores no usen copias antiguas. Por eso
+las plantillas deben enlazarlos siempre con `{% static %}`.
