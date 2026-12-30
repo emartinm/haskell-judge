@@ -27,6 +27,12 @@ class RankingFilterForm(forms.Form):
     end = forms.DateField(required=False)
 
 
+class StatisticsFilterForm(forms.Form):
+    group = forms.IntegerField(required=False, min_value=1)
+    start = forms.DateField(required=False)
+    end = forms.DateField(required=False)
+
+
 class SubmissionFilterForm(forms.Form):
     problem_id = forms.IntegerField(required=False, min_value=1)
     user_id = forms.IntegerField(required=False, min_value=1)

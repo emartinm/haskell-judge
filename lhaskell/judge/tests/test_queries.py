@@ -76,17 +76,17 @@ class QueriesTest(JudgeTestCase):
         self.submit(self.ana, self.p1, Verdict.WA, Verdict.AC)
         self.submit(self.bea, self.p1, Verdict.WA, days_ago=2)
         self.submit(self.teacher, self.p1, Verdict.AC)
-        per_verdict = queries.submissions_per_verdict()
+        per_verdict = queries.submissions_per_verdict(queries.student_submissions())
         self.assertEqual((per_verdict["all"], per_verdict["AC"], per_verdict["WA"], per_verdict["MLE"]), (3, 1, 2, 0))
 
         # One series per verdict, all of them with the same days (also those without submissions)
-        per_day = queries.submissions_per_day()
+        per_day = queries.submissions_per_day(queries.student_submissions())
         self.assertEqual([series["name"] for series in per_day], Verdict.values)
         counts = {series["name"]: [n for _t, n in series["data"]] for series in per_day}
         self.assertEqual((counts["AC"], counts["WA"], counts["IE"]), ([0, 0, 1], [1, 0, 1], [0, 0, 0]))
         self.assertEqual(len({tuple(t for t, _n in series["data"]) for series in per_day}), 1)
 
-        groups = {g["group"]: g for g in queries.participation_per_group()}
+        groups = {g["group"]: g for g in queries.participation_per_group(queries.student_submissions())}
         self.assertEqual(
             {k: groups["A"][k] for k in ("students", "participating", "accepted", "total", "mean", "stdev")},
             {"students": 3, "participating": 2, "accepted": 1, "total": 3, "mean": 1.5, "stdev": 0.7071067811865476},
@@ -99,10 +99,64 @@ class QueriesTest(JudgeTestCase):
         self.submit(self.bea, self.p1, Verdict.WA)
         self.bea.is_active = False
         self.bea.save()
-        self.assertEqual(queries.submissions_per_verdict(), {"all": 0, **dict.fromkeys(Verdict.values, 0)})
-        self.assertEqual(queries.submissions_per_day(), [{"name": v, "data": []} for v in Verdict.values])
-        groups = {g["group"]: g for g in queries.participation_per_group()}
+        self.assertEqual(
+            queries.submissions_per_verdict(queries.student_submissions()),
+            {"all": 0, **dict.fromkeys(Verdict.values, 0)},
+        )
+        self.assertEqual(
+            queries.submissions_per_day(queries.student_submissions()),
+            [{"name": v, "data": []} for v in Verdict.values],
+        )
+        groups = {g["group"]: g for g in queries.participation_per_group(queries.student_submissions())}
         self.assertEqual([groups["A"][k] for k in ("students", "participating", "total")], [2, 0, 0])
 
     def test_submissions_per_day_empty(self):
-        self.assertEqual(queries.submissions_per_day(), [{"name": v, "data": []} for v in Verdict.values])
+        self.assertEqual(
+            queries.submissions_per_day(queries.student_submissions()),
+            [{"name": v, "data": []} for v in Verdict.values],
+        )
+
+    def test_statistics_filters(self):
+        self.submit(self.ana, self.p1, Verdict.WA, days_ago=10)
+        self.submit(self.ana, self.p1, Verdict.AC)
+        self.submit(self.carla, self.p1, Verdict.RE)
+        Group.objects.create(name="Vacío")
+        group_b = Group.objects.get(name="B")
+        self.assertEqual([g.name for g in queries.student_groups()], ["A", "B"])
+        today = timezone.localdate()
+        for args, total in [
+            ({}, 3),
+            ({"group": group_b}, 1),
+            ({"start": today}, 2),
+            ({"end": today - timedelta(days=10)}, 1),
+            ({"group": group_b, "end": today - timedelta(days=10)}, 0),
+        ]:
+            with self.subTest(args):
+                submissions = queries.student_submissions(**args)
+                self.assertEqual(queries.submissions_per_verdict(submissions)["all"], total)
+        # carla is in both groups, but only the chosen one is shown
+        groups = queries.participation_per_group(queries.student_submissions(group_b), group_b)
+        self.assertEqual([(g["group"], g["students"], g["total"]) for g in groups], [("B", 1, 1)])
+
+    def test_first_day_of_course(self):
+        self.assertEqual(queries.first_day_of_course(date(2026, 9, 1)), date(2026, 9, 1))
+        self.assertEqual(queries.first_day_of_course(date(2026, 8, 31)), date(2025, 9, 1))
+
+    def test_submissions_per_problem(self):
+        unused = self.problem(self.collection(name="Primera", position=0), "P0")
+        # Submissions after the first accepted one are not attempts
+        self.submit(self.ana, self.p2, Verdict.WA, Verdict.CE, Verdict.WA, Verdict.AC, Verdict.WA, Verdict.AC)
+        self.submit(self.bea, self.p2, Verdict.AC)
+        self.submit(self.carla, self.p2, Verdict.TLE)
+        self.submit(self.ana, self.p1, Verdict.WA)
+        with self.assertNumQueries(3):
+            stats = queries.submissions_per_problem(queries.student_submissions())
+            names = [(s.problem.title(), s.problem.collection.name) for s in stats]
+        self.assertEqual(names, [("P2", "Listas"), ("P1", "Listas"), ("P0", "Primera")])
+        self.assertEqual(stats[2].problem, unused)
+        self.assertEqual(
+            [(s.order, s.tried, s.solved, s.solved_percent, s.total, s.attempts) for s in stats],
+            [(2, 3, 2, 67, 8, 2.5), (1, 1, 0, 0, 1, None), (0, 0, 0, None, 0, None)],
+        )
+        verdicts = dict(zip(Verdict.values, stats[0].verdicts, strict=True))
+        self.assertEqual(verdicts, {"AC": 3, "WA": 3, "CE": 1, "RE": 0, "TLE": 1, "MLE": 0, "IE": 0})

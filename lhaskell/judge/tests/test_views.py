@@ -1,6 +1,7 @@
 import io
 import re
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -289,6 +290,30 @@ class StatisticsTest(ViewsTestCase):
         self.assertIn((Verdict.AC, 1), response.context["verdict_counts"])
         self.executor.queue(httpx.ConnectError("down"))
         self.assertContains(self.client.get(reverse("judge:statistics")), "No disponible")
+
+    def test_filters(self):
+        self.client.force_login(self.teacher)
+        url = reverse("judge:statistics")
+        luis = self.user("luis", groups=["Otro grupo"])
+        group = luis.groups.get()
+        Submission.objects.create(user=self.ana, problem=self.problem_, code="x", verdict=Verdict.AC)
+        Submission.objects.create(user=luis, problem=self.problem_, code="x", verdict=Verdict.WA)
+        old = Submission.objects.create(user=luis, problem=self.problem_, code="x", verdict=Verdict.WA)
+        Submission.objects.filter(pk=old.pk).update(creation_date=datetime(2020, 10, 5, 23, 30).astimezone())
+
+        response = self.client.get(url)  # current course
+        self.assertEqual(response.context["per_verdict"]["all"], 2)
+        self.assertContains(response, "1 (50 %)")
+        response = self.client.get(url, {"group": group.pk, "start": "", "end": ""})
+        self.assertEqual(response.context["per_verdict"]["all"], 1)
+        self.assertEqual([g["group"] for g in response.context["per_group"]], ["Otro grupo"])
+        self.assertContains(response, f'<option value="{group.pk}" selected>Otro grupo</option>', html=True)
+        response = self.client.get(url, {"group": "", "start": "2020-10-01", "end": "2020-10-05"})
+        self.assertEqual(response.context["per_verdict"]["all"], 1)
+        self.assertContains(response, 'value="2020-10-01"')
+        self.assertContains(response, 'value="2020-10-05"')
+        for params in ({"group": 0}, {"group": 99999999}, {"start": "ayer"}):
+            self.assertEqual(self.client.get(url, params).status_code, 404)
 
 
 class StaticFilesTest(ViewsTestCase):

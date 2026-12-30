@@ -130,6 +130,11 @@ table.ranking td {
     color: var(--bs-secondary-color);
 }
 
+.solved-bar {
+    width: 80px;
+    height: 8px;
+}
+
 /* Chart.js takes the size of the container */
 .chart-container {
     position: relative;

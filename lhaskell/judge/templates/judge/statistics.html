@@ -16,6 +16,27 @@
 <p><span class="badge text-bg-danger">{% translate "No disponible" %}</span></p>
 {% endif %}
 
+<form class="d-flex flex-wrap align-items-end gap-3 mb-4 p-3 bg-body-tertiary border rounded" method="get" action="{% url 'judge:statistics' %}">
+    <div>
+        <label class="form-label" for="group">{% translate "Grupo" %}</label>
+        <select class="form-select" name="group" id="group">
+            <option value="">{% translate "Todos los grupos" %}</option>
+            {% for g in groups %}
+            <option value="{{ g.pk }}"{% if g == group %} selected{% endif %}>{{ g.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="start">{% translate "Desde" %}</label>
+        <input class="form-control" name="start" id="start" type="date" value="{{ start|date:'Y-m-d' }}">
+    </div>
+    <div>
+        <label class="form-label" for="end">{% translate "Hasta" %}</label>
+        <input class="form-control" name="end" id="end" type="date" value="{{ end|date:'Y-m-d' }}">
+    </div>
+    <button type="submit" class="btn btn-primary"><i class="bi bi-funnel-fill" aria-hidden="true"></i> {% translate "Filtrar" %}</button>
+</form>
+
 <h1>{% translate "Participación por grupo" %}</h1>
 <table class="table table-hover">
     <thead class="table-dark">
@@ -126,5 +147,115 @@
         chart.resetZoom();
         resetButton.disabled = true;
     });
+</script>
+
+<h1>{% translate "Envíos por problema" %}</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <label for="collection">{% translate "Colección" %}</label>
+    <select id="collection" class="form-select form-select-sm w-auto">
+        <option value="">{% translate "Todas" %}</option>
+        {% for c in collections %}
+        <option value="{{ c.pk }}">{{ c.name }}</option>
+        {% endfor %}
+    </select>
+    <small id="problems-shown" class="text-body-secondary" role="status"></small>
+</div>
+<table class="table table-hover align-middle" id="problems">
+    <thead class="table-dark">
+    <tr>
+        <th scope="col">{% translate "Problema" %}</th>
+        <th scope="col" class="text-end" title="{% translate 'Estudiantes con algún envío' %}">{% translate "Lo intentan" %}</th>
+        <th scope="col" class="text-end" title="{% translate 'Estudiantes con algún envío aceptado' %}">{% translate "Lo resuelven" %}</th>
+        <th scope="col" class="text-end" aria-sort="descending">{% translate "Envíos" %}</th>
+        {% for v, n in verdict_counts %}<th scope="col" class="text-end" title="{{ v.label }}">{{ v.value }}</th>{% endfor %}
+        <th scope="col" class="text-end" title="{% translate 'Mediana de los envíos hasta el primero aceptado, entre quienes lo resuelven' %}">{% translate "Intentos (mediana)" %}</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for s in per_problem %}
+    <tr data-collection="{{ s.problem.collection_id }}">
+        <td data-value="{{ s.order }}">
+            <a href="{% url 'judge:problem' s.problem.pk %}">{{ s.problem.title }}</a><br>
+            <small class="text-body-secondary">{{ s.problem.collection.name }}</small>
+        </td>
+        <td class="text-end">{{ s.tried }}</td>
+        <td class="text-end" data-value="{{ s.solved_percent|default_if_none:-1 }}">
+            {% if s.tried %}
+            <div class="d-flex align-items-center justify-content-end gap-2">
+                <span>{{ s.solved }} ({{ s.solved_percent }} %)</span>
+                <div class="progress solved-bar" aria-hidden="true">
+                    <div class="progress-bar bg-success" style="width: {{ s.solved_percent }}%"></div>
+                </div>
+            </div>
+            {% else %}-{% endif %}
+        </td>
+        <td class="text-end">{{ s.total }}</td>
+        {% for n in s.verdicts %}<td class="text-end{% if not n %} text-body-secondary{% endif %}">{{ n }}</td>{% endfor %}
+        <td class="text-end" data-value="{{ s.attempts|default_if_none:-1|stringformat:'s' }}">{% if s.solved %}{{ s.attempts|floatformat }}{% else %}-{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+<button type="button" id="problems-toggle" class="btn btn-outline-secondary mb-4" hidden></button>
+<script>
+    // The table contains all the problems: this code sorts them and shows only the first ones
+    const MAX_PROBLEMS = 20;
+    const problemsBody = document.querySelector("#problems tbody");
+    const problemsHeaders = [...document.querySelectorAll("#problems th")];
+    const problemsToggle = document.getElementById("problems-toggle");
+    const collectionSelect = document.getElementById("collection");
+    let showAllProblems = false;
+
+    function showProblems() {
+        const rows = [...problemsBody.rows];
+        const selected = rows.filter((row) => !collectionSelect.value || row.dataset.collection === collectionSelect.value);
+        const visible = new Set(showAllProblems ? selected : selected.slice(0, MAX_PROBLEMS));
+        rows.forEach((row) => { row.hidden = !visible.has(row); });
+        document.getElementById("problems-shown").textContent =
+            "{% translate 'Mostrando {shown} de {total} problemas' %}".replace("{shown}", visible.size).replace("{total}", selected.length);
+        problemsToggle.hidden = selected.length <= MAX_PROBLEMS;
+        problemsToggle.textContent = showAllProblems ? "{% translate 'Mostrar menos' %}" : "{% translate 'Mostrar todos' %}";
+    }
+
+    function showSortIcons() {
+        const icons = {ascending: "bi-chevron-up", descending: "bi-chevron-down"};
+        problemsHeaders.forEach((header) => {
+            header.querySelector("i").className = `bi ${icons[header.ariaSort] ?? "bi-chevron-expand"}`;
+        });
+    }
+
+    function sortProblems(column) {
+        const header = problemsHeaders[column];
+        // Numbers start with the greatest ones, and problems with the order of their collections
+        const first = column === 0 ? "ascending" : "descending";
+        const second = column === 0 ? "descending" : "ascending";
+        const order = header.ariaSort === first ? second : first;
+        problemsHeaders.forEach((other) => other.removeAttribute("aria-sort"));
+        header.setAttribute("aria-sort", order);
+        const value = (row) => Number(row.cells[column].dataset.value ?? row.cells[column].textContent);
+        const sign = order === "ascending" ? 1 : -1;
+        problemsBody.append(...[...problemsBody.rows].sort((a, b) => sign * (value(a) - value(b))));
+        showSortIcons();
+        showProblems();
+    }
+
+    problemsHeaders.forEach((header, column) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "btn btn-link p-0 text-white text-decoration-none fw-bold text-nowrap";
+        button.append(header.textContent, " ", document.createElement("i"));
+        button.addEventListener("click", () => sortProblems(column));
+        header.replaceChildren(button);
+    });
+    collectionSelect.addEventListener("change", () => {
+        showAllProblems = false;
+        showProblems();
+    });
+    problemsToggle.addEventListener("click", () => {
+        showAllProblems = !showAllProblems;
+        showProblems();
+    });
+    showSortIcons();
+    showProblems();
 </script>
 {% endblock %}

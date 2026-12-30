@@ -13,12 +13,13 @@ from django.db import connection
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 from pyexcel_ods3 import save_data
 
 from . import executor, feedback, queries
-from .forms import CollectionFilterForm, RankingFilterForm, SubmissionFilterForm, SubmitForm
+from .forms import CollectionFilterForm, RankingFilterForm, StatisticsFilterForm, SubmissionFilterForm, SubmitForm
 from .models import Collection, Problem, Submission
 from .types import Verdict
 
@@ -298,11 +299,21 @@ def download_ranking(request, collection_id):
 
 @staff_member_required
 def show_statistics(request):
+    """Statistics of a group (by default, all the students) between two days (by default, the current course)."""
+    form = StatisticsFilterForm(request.GET)
+    if not form.is_valid():
+        raise Http404
+    group_id = form.cleaned_data["group"]
+    group = get_object_or_404(Group, pk=group_id) if group_id else None
+    today = timezone.localdate()
+    start = form.cleaned_data["start"] or queries.first_day_of_course(today)
+    end = form.cleaned_data["end"] or today
+    submissions = queries.student_submissions(group, start, end)
     try:
         executor_status = executor.health()
     except executor.ExecutorError:
         executor_status = None
-    per_verdict = queries.submissions_per_verdict()
+    per_verdict = queries.submissions_per_verdict(submissions)
     return render(
         request,
         "judge/statistics.html",
@@ -310,8 +321,14 @@ def show_statistics(request):
             "executor": executor_status,
             "per_verdict": per_verdict,
             "verdict_counts": [(v, per_verdict[v.value]) for v in Verdict],
-            "per_day": queries.submissions_per_day(),
-            "per_group": queries.participation_per_group(),
+            "per_day": queries.submissions_per_day(submissions),
+            "per_group": queries.participation_per_group(submissions, group),
+            "per_problem": queries.submissions_per_problem(submissions),
+            "collections": Collection.objects.all(),
+            "groups": queries.student_groups(),
+            "group": group,
+            "start": start,
+            "end": end,
         },
     )
 
